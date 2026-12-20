@@ -95,13 +95,7 @@ export function price(input, quick = false) {
     first: m('drop') + m('extra') * (count - 1),
   }[x.warehouse]
   const inbound = fx(m('inbound'), x.inboundCurrency) * (x.inboundMode === 'order' ? 1 : count)
-  const common = sum([
-    drop,
-    inbound,
-    m('ads'),
-    m('shipping'),
-    count * (m('pack') + m('label') + m('storage')),
-  ])
+  const common = sum([drop, inbound, m('shipping'), count * (m('pack') + m('label') + m('storage'))])
   let relief = 0,
     cap = null
   if (tk && x.relief === 'new') {
@@ -129,7 +123,13 @@ export function price(input, quick = false) {
     promo = sh ? rate('promo') : 0,
     withdraw = rate('withdrawal')
   const category = blank(x.category) ? (x.listing === 'premium' ? 170000 : 120000) : rate('category')
-  function evaluate(prices) {
+  const legacy = !['scene', 'adMode', 'adAffiliate', 'roi'].some((k) => k in x)
+  const paid = (x.scene ?? (legacy && m('ads') ? 'ad' : 'natural')) === 'ad'
+  const fixed = (x.adMode ?? (legacy ? 'fixed' : 'roi')) === 'fixed'
+  const promoted = legacy ? affiliate : rate('adAffiliate'),
+    roi = num(x.roi, 4),
+    target = rate('target')
+  function evaluate(prices, advertising = paid) {
     const rows = prices.map((s, i) => {
       const [r, f] = tk
         ? s < 5000
@@ -149,7 +149,7 @@ export function price(input, quick = false) {
         fixed: f * q[i],
         sfp: tk && x.sfp ? Math.min(5000, mul(s, 6, 100)) * q[i] : 0,
         promotion: pct(promo),
-        affiliate: pct(affiliate),
+        affiliate: pct(advertising ? promoted : affiliate),
         tax: pct(tax),
         reserve: pct(reserve),
       }
@@ -164,7 +164,12 @@ export function price(input, quick = false) {
     })
     const net = sum(rows.map((r) => r.sales - r.fees)) - m('shipping'),
       withdrawal = mul(Math.max(net, 0), withdraw, P)
-    const shares = split(common + withdrawal, x.allocation === 'quantity' ? q : rows.map((r) => r.sales))
+    const gross = sum(rows.map((r) => r.sales))
+    const adFee = advertising ? (fixed ? m('ads') : roi ? mul(gross, 10000, roi) : 0) : 0
+    const shares = split(
+      common + withdrawal + adFee,
+      x.allocation === 'quantity' ? q : rows.map((r) => r.sales),
+    )
     rows.forEach((r, i) => {
       r.share = shares[i]
       r.cost = costs[i] === null ? null : costs[i] * q[i]
@@ -177,7 +182,7 @@ export function price(input, quick = false) {
     const { sales, profit } = out
     out.total = profit === null ? null : sales - profit
     out.margin = profit === null || !sales ? null : mul(profit, P, sales)
-    out.roas = profit === null || profit + m('ads') <= 0 ? null : mul(sales, 10000, profit + m('ads'))
+    out.adFee = adFee
     return out
   }
   const prices = lines.map((l) =>
@@ -185,10 +190,31 @@ export function price(input, quick = false) {
   )
   if (x.lines && lines.some((l, i) => !blank(l.original) && prices[i] > num(l.original)))
     throw Error('折后价不能超过原价')
-  const out = evaluate(prices)
+  const natural = evaluate(prices, false),
+    ad = evaluate(prices, true)
+  const out = paid ? ad : natural,
+    sales = out.sales
+  const before = ad.profit === null ? null : ad.profit + ad.adFee
+  const available = before === null ? 0n : BigInt(before) * BigInt(P) - BigInt(sales) * BigInt(target)
+  Object.assign(out, {
+    scene: paid ? 'ad' : 'natural',
+    qty: count,
+    target,
+    naturalProfit: natural.profit,
+    naturalMargin: natural.margin,
+    adProfit: ad.profit,
+    adMargin: ad.margin,
+    adBefore: before,
+    adBudget: ad.adFee,
+    naturalAffiliate: natural.affiliate,
+    adAffiliate: ad.affiliate,
+    adShare: sales ? mul(out.adFee, P, sales) : null,
+    actualROI: ad.adFee ? mul(sales, 10000, ad.adFee) : null,
+    roas: before > 0 ? mul(sales, 10000, before) : null,
+    targetROI: available > 0n ? mul(sales, 10000 * P, available) : null,
+  })
   if (x.lines) return out
   const sale = prices[0],
-    target = rate('target'),
     original = m('original')
   Object.assign(out, {
     sale,
@@ -196,9 +222,11 @@ export function price(input, quick = false) {
     discount:
       saleFor(original, rate('discount')) === sale ? rate('discount') : discountFor(original, sale),
     paid: sale,
-    income: sale,
+    income: sales,
+    purchaseTotal: out.cost,
+    cost: costs[0],
     target,
-    ceiling: sale - out.overhead - mul(sale, target, P, 'ceil'),
+    ceiling: Math.floor((mul(sales, P - target, P, 'floor') - out.overhead) / count),
   })
   if (!quick) {
     function search(t) {
@@ -209,9 +237,9 @@ export function price(input, quick = false) {
       for (const end of [...edges(x.platform), 10000001]) {
         while (lo < end) {
           const expense = evaluate([lo]).total
-          if (expense <= mul(lo, P - t, P, 'floor')) return lo
-          if (t === P || expense > mul(end - 1, P - t, P, 'floor')) break
-          lo = mul(expense, P, P - t, 'ceil')
+          if (expense <= mul(lo * count, P - t, P, 'floor')) return lo
+          if (t === P || expense > mul((end - 1) * count, P - t, P, 'floor')) break
+          lo = mul(expense, P, (P - t) * count, 'ceil')
         }
         lo = end
       }
@@ -233,7 +261,7 @@ export const fields = {
   cost: '商品进价',
   original: '商品原价',
   discount: '卖家折扣',
-  sale: '折后售价',
+  sale: '实际售价',
   paid: '买家商品成交价',
   sales: '商品销售额',
   income: '商品净收入',
@@ -278,7 +306,8 @@ export function solve(input, key, raw) {
       x.original = fmt(mul(prev.sale, P, P - goal))
       x.sale = fmt(prev.sale)
     } else x.sale = fmt(saleFor(num(x.original), num(x.discount, 4)))
-  } else if (['paid', 'income', 'sales', 'sale'].includes(key)) setSale(goal)
+  } else if (['paid', 'sale'].includes(key)) setSale(goal)
+  else if (['sales', 'income'].includes(key)) setSale(mul(goal, 1, prev.qty))
   else if (['cost', 'target'].includes(key)) x[key] = raw
   else if (['breakEven', 'targetPrice'].includes(key)) {
     const at = price({ ...x, sale: fmt(goal) }, true)
@@ -286,16 +315,16 @@ export function solve(input, key, raw) {
       if (key === 'targetPrice' && at.margin != null && at.margin >= 0) x.target = fmt(at.margin, 4)
       else throw Error('请解锁进价或切回单一采购')
     } else {
-      x.cost = fmt(key === 'breakEven' ? goal - at.overhead : at.ceiling)
+      x.cost = fmt(key === 'breakEven' ? Math.floor((at.sales - at.overhead) / at.qty) : at.ceiling)
       x.currency = 'BRL'
     }
   } else if (key !== 'fees' && !('cost' in locks) && !x.kit?.length) {
     const cost =
       key === 'total'
         ? goal - prev.overhead
-        : prev.sale - prev.overhead - (key === 'margin' ? mul(prev.sale, goal, P) : goal)
+        : prev.sales - prev.overhead - (key === 'margin' ? mul(prev.sales, goal, P) : goal)
     if (cost < 0) throw Error('当前售价无法满足，建议提高售价')
-    x.cost = fmt(cost)
+    x.cost = fmt(mul(cost, 1, prev.qty))
     x.currency = 'BRL'
   } else {
     let candidates = []

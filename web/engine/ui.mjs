@@ -42,6 +42,11 @@ const base = () => ({
   drop: '0',
   extra: '0',
   ads: '0',
+  qty: '1',
+  scene: 'natural',
+  adMode: 'roi',
+  roi: '',
+  adAffiliate: '0',
   shipping: '0',
   pack: '0',
   storage: '0',
@@ -90,7 +95,7 @@ async function local(key, value) {
     tx.onabort = () => no(tx.error)
   })
 }
-import { draft, parameters, applyPlan, neutral } from './workspaces.mjs'
+import { draft, parameters, applyPlan, neutral, migrate } from './workspaces.mjs'
 let x,
   lines,
   plans,
@@ -137,6 +142,24 @@ function button(text, action, id = '', cls = '') {
     text +
     '</button>'
   )
+}
+const percentKeys = [
+  'affiliate',
+  'adAffiliate',
+  'tax',
+  'returns',
+  'withdrawal',
+  'percent',
+  'promo',
+  'category',
+  'discount',
+  'target',
+]
+function trimPercent(el, raw) {
+  if (raw == null || raw === '') return
+  const value = num(raw, 4)
+  el.title = fmt(value, 4) + '%'
+  el.value = brief(value)
 }
 function input(k, title, obj = x, prefix = '', type = 'decimal') {
   return (
@@ -254,43 +277,73 @@ function scenario() {
       '</div><small>仅保存当前平台的规则与运营参数，保留现有商品价格和进价。</small></details>',
   )
 }
+function toggle(key, title, values) {
+  return (
+    '<fieldset><legend>' +
+    title +
+    '</legend><div class="switch">' +
+    Object.entries(values)
+      .map(
+        ([v, t]) =>
+          '<label><input type="radio" name="' +
+          key +
+          '" id="' +
+          key +
+          '-' +
+          v +
+          '" data-k="' +
+          key +
+          '" value="' +
+          v +
+          '" ' +
+          (x[key] === v ? 'checked' : '') +
+          '><span>' +
+          t +
+          '</span></label>',
+      )
+      .join('') +
+    '</div></fieldset>'
+  )
+}
 function variables() {
-  const quick = ['已含代发 R$0', '按单 R$3.00', '按单 R$3.30', '按单 R$3.50', '首件 R$3 + 续件 R$1']
   return card(
     '运营变量 <small>常用默认值 · 均可按需修改或清零</small>',
-    grid(
-      input('fx', '1 CNY = BRL') +
-        input('inbound', '头程运费') +
-        select('inboundCurrency', '头程币种', currency) +
-        select('inboundMode', '头程计费', { piece: '按件', order: '按单' }) +
-        select('warehouse', '仓库代发', {
-          free: '已含代发 / 免扣',
-          order: '按单固定',
-          piece: '按件固定',
-          first: '首件＋续件',
-        }) +
-        (x.warehouse === 'free' ? '' : input('drop', x.warehouse === 'first' ? '首件 R$' : '代发 R$')) +
-        (x.warehouse === 'first' ? input('extra', '续件 R$') : ''),
-    ) +
-      '<div class="chips">' +
-      quick.map((s, i) => button(s, 'quick:' + i, 'quick' + i)).join('') +
-      '</div>' +
+    toggle('warehouse', '仓库代发', { free: '免扣 / 报价已含代发', first: '自填仓库代发费' }) +
+      (x.warehouse === 'first'
+        ? grid(
+            input('drop', '一件代发多少钱 · 首件 R$/单') + input('extra', '每加一件多少钱 · 续件 R$/件'),
+          ) + '<p>续件填 0，每单只收首件费。</p>'
+        : '') +
+      toggle('scene', '当前核算场景', { natural: '自然出单', ad: '广告投流出单' }) +
       grid(
-        Object.entries({
-          tax: '巴西综合税 %',
-          withdrawal: '正向净结算提现 %',
-          returns: '退货预提 %',
-          affiliate: '达人佣金 %',
-          ads: '广告 / 单',
-          pack: '包材 / 件',
-          label: '贴标 / 件',
-          storage: '仓储 / 件',
-          shipping: '卖家实付净运费 / 单',
-        })
-          .map(([k, t]) => input(k, t))
-          .join(''),
+        input('affiliate', '普通达人佣金 %<small>自然流量出单给达人的比例</small>') +
+          input('adAffiliate', '广告达人佣金 %<small>投流广告出单给达人的比例</small>'),
       ) +
-      '<p>金额默认 BRL。按销售件数计件。前置金额替代同项模板费用。净结算扣平台费用、达人与净运费，非正数免提现费。</p>',
+      toggle('adMode', '广告投放计算方式', { roi: '按广告 ROI 算', fixed: '按单单广告费 R$ 算' }) +
+      grid(
+        (x.adMode === 'roi'
+          ? input('roi', '广告 ROI · 空或 0 不投流')
+          : input('ads', '每单固定广告费 R$')) + '<div class="hint" id="equivalent"></div>',
+      ) +
+      '<h3>成本与费率</h3>' +
+      grid(
+        input('fx', '1 CNY = BRL') +
+          input('inbound', '头程运费') +
+          select('inboundCurrency', '头程币种', currency) +
+          select('inboundMode', '头程计费', { piece: '按件', order: '按单' }) +
+          Object.entries({
+            tax: '巴西综合税 %',
+            withdrawal: '正向净结算提现 %',
+            returns: '退货预提 %',
+            pack: '包材 / 件',
+            label: '贴标 / 件',
+            storage: '仓储 / 件',
+            shipping: '卖家实付净运费 / 单',
+          })
+            .map(([k, t]) => input(k, t))
+            .join(''),
+      ) +
+      '<p>按销售件数计件。净结算扣平台费用、达人与卖家净运费，非正数免提现费。</p>',
   )
 }
 function purchase(obj, prefix) {
@@ -313,39 +366,72 @@ function purchase(obj, prefix) {
     (kit.length ? button('改回单项', 'resetKit:' + prefix) : '')
   )
 }
+const core = ['cost', 'original', 'discount', 'sale', 'target']
+const hints = {
+  cost: '单件采购成本',
+  original: '划线价 / 吊牌价',
+  discount: '原价到实售价的折扣',
+  sale: '买家实付单价 / 决定平台费率台阶',
+  target: '期望净利率，用于算目标售价和目标 ROI',
+}
+const brief = (n) =>
+  n == null ? '—' : fmt(Math.sign(n) * Math.floor((Math.abs(n) + 50) / 100)).replace(/\.?0+$/, '')
+const percent = (n) => (n == null ? '—' : '<span title="' + fmt(n, 4) + '%">' + brief(n) + '%</span>')
+function field(k) {
+  const locked = k in x.locks
+  return (
+    '<div class="field ' +
+    k +
+    '"><label for="v-' +
+    k +
+    '">' +
+    fields[k] +
+    (digits(k) === 4 ? ' %' : k === 'cost' && !x.kit ? ' ' + x.currency : ' R$') +
+    '</label>' +
+    '<div class="pair"><input inputmode="decimal" data-field="' +
+    k +
+    '" id="v-' +
+    k +
+    '" ' +
+    (locked || (k === 'cost' && x.kit) ? 'readonly' : '') +
+    '>' +
+    button(locked ? '解锁' : '锁定', 'lock:' + k, 'lock-' + k, locked ? 'active' : '') +
+    '</div>' +
+    (hints[k] ? '<small>' + hints[k] + '</small>' : '') +
+    '</div>'
+  )
+}
 function single() {
+  const qty = '<div class="field">' + input('qty', '单单件数') + '<small>同款商品一单买几件</small></div>'
   return card(
-    '商品定价',
-    grid(input('sku', 'SKU', x, '', 'text') + purchase(x, '')) +
-      '<p>点锁定保留数值。编辑后按回车或离开输入框。百分比显示四位小数。</p><div class="grid">' +
-      Object.entries(fields)
-        .map(([k, t]) => {
-          const locked = k in x.locks
-          return (
-            '<div><label for="v-' +
-            k +
-            '">' +
-            t +
-            (digits(k) === 4 ? ' %' : k === 'cost' && !x.kit ? ' ' + x.currency : ' R$') +
-            '</label><div class="pair"><input inputmode="decimal" data-field="' +
-            k +
-            '" id="v-' +
-            k +
-            '" ' +
-            (locked || (k === 'cost' && x.kit) ? 'readonly' : '') +
-            '>' +
-            button(locked ? '解锁' : '锁定', 'lock:' + k, 'lock-' + k, locked ? 'active' : '') +
-            '</div></div>'
-          )
-        })
+    '单品定价 <small>金额 BRL · 售价按件，利润按单</small>',
+    '<div class="inputs">' +
+      field('cost') +
+      qty +
+      field('original') +
+      field('discount') +
+      field('sale') +
+      field('target') +
+      '</div>' +
+      '<div class="extras">' +
+      purchase(x, '') +
+      input('sku', 'SKU', x, '', 'text') +
+      '</div><div id="conflict"></div>' +
+      '<details id="advanced"><summary>展开高级 14 字段全锁模式</summary><p>上方 5 个可锁定字段和下方 9 项联动。成交价按件，销售额和净收入按单。</p><div class="inputs">' +
+      Object.keys(fields)
+        .filter((k) => !core.includes(k))
+        .map(field)
         .join('') +
-      '</div><div id="conflict"></div>',
+      '</div><p id="precision"></p></details>',
   )
 }
 function order() {
   return card(
-    '整单利润',
-    select('allocation', '共同费用分摊', { sales: '按销售额', quantity: '按数量' }) +
+    '多品合单 <small>买家一单买多个不同 SKU 时分摊费用用</small>',
+    grid(
+      input('target', '目标利润率 %') +
+        select('allocation', '共同费用分摊', { sales: '按销售额', quantity: '按数量' }),
+    ) +
       lines
         .map((l, i) => {
           const p = 'lines.' + i + '.'
@@ -370,63 +456,129 @@ function order() {
   )
 }
 function summary(r) {
+  const expanded = $('feeRows')?.open
   const metrics = [
     ['预计净利润', cash(r.profit)],
-    ['净利润率', r.margin == null ? '—' : fmt(r.margin, 4) + '%'],
+    ['实际净利率', percent(r.margin)],
     ['预计总成本', cash(r.total)],
-    ['销售收入', cash(r.sales)],
+    ['平台总扣费', cash(r.fees)],
   ]
   $('metrics').innerHTML = metrics
     .map(([k, v]) => '<div>' + k + '<strong>' + v + '</strong></div>')
     .join('')
   const labels = {
-    fees: '平台与达人小计',
-    cost: '采购成本',
     commission: '基础佣金',
-    saving: '已减免（不扣）',
     fixed: '固定费',
     sfp: 'SFP',
     promotion: '活动费',
-    affiliate: '达人',
-    tax: '综合税',
+    affiliate: '达人佣金',
+    withdrawal: '提现费',
+    tax: '税',
     reserve: '退货预提',
-    withdrawal: '提现',
     inbound: '头程',
     drop: '代发',
+    adFee: '广告费',
     net: '提现前净结算',
-    share: '共同费用合计',
   }
-  let html = grid(
-    Object.entries(labels)
-      .map(([k, t]) => '<div>' + t + '<b id="out-' + k + '">' + cash(r[k]) + '</b></div>')
-      .join(''),
-  )
-  if (tab === 'order')
-    html += r.rows
-      .map(
-        (v, i) => '<p>商品 ' + (i + 1) + '　分摊 ' + cash(v.share) + '　利润 ' + cash(v.profit) + '</p>',
-      )
-      .join('')
-  else {
+  const detail = {
+    ...r,
+    procurement: r.purchaseTotal ?? r.cost,
+    shipping: num(x.shipping),
+    misc: (num(x.pack) + num(x.storage) + num(x.label)) * r.qty,
+  }
+  const fees = Object.entries({
+    ...labels,
+    procurement: '采购合计',
+    shipping: '实付净运费',
+    misc: '包装、贴标与仓储',
+  })
+    .map(([k, t]) => '<div>' + t + '<b id="out-' + k + '">' + cash(detail[k]) + '</b></div>')
+    .join('')
+  let html = ''
+  if (tab === 'single') {
     for (const k in fields) {
       const el = $('v-' + k)
+      const v = r[k]
       if (document.activeElement !== el)
-        el.value = k === 'cost' && !x.kit ? x.cost : r[k] === null ? '' : fmt(r[k], digits(k))
+        el.value = k === 'cost' && !x.kit ? x.cost : v === null ? '' : digits(k) === 4 ? brief(v) : fmt(v)
+      if (digits(k) === 4) el.title = v === null ? '' : fmt(v, 4) + '%'
     }
-    html +=
-      '<p>最高允许采购成本 ' +
-      (r.ceiling < 0 ? '当前目标不可达' : cash(r.ceiling)) +
+    $('precision').innerHTML =
+      ['discount', 'margin', 'target']
+        .map((k) => fields[k] + ' ' + (r[k] == null ? '—' : fmt(r[k], 4) + '%'))
+        .join(' · ') +
       ' · 最大折扣 ' +
-      (r.maxDiscount == null ? '—' : fmt(r.maxDiscount, 4) + '%') +
-      ' · 保本 ROAS ' +
-      (r.roas == null ? '—' : fmt(r.roas, 4)) +
-      '</p>' +
-      button('三平台与阶梯对比', 'compare', 'compare') +
-      '<div id="comparison"></div>'
+      percent(r.maxDiscount)
     $('conflict').innerHTML =
       (r.conflict.length ? '锁定值冲突，请选择建议操作 ' : '') +
       r.conflict.map((k) => button('解锁 ' + fields[k], 'unlock:' + k, 'unlock-' + k)).join('')
-  }
+    const bottom = [
+      ['保本售价', cash(r.breakEven), '不亏本最低卖价'],
+      ['目标利润售价', cash(r.targetPrice), '达目标利润率应卖价'],
+      ['最高采购上限', r.ceiling < 0 ? '当前目标不可达' : cash(r.ceiling), '按当前售价最多能拿多贵的货'],
+    ]
+    html = card(
+      '定价底线 <small>每件</small>',
+      '<div class="floor">' +
+        bottom
+          .map(([t, v, h]) => '<div>' + t + '<b>' + v + '</b><small>' + h + '</small></div>')
+          .join('') +
+        '</div>',
+    )
+  } else
+    html = card(
+      '共同费用分摊',
+      r.rows
+        .map(
+          (v, i) =>
+            '<p>商品 ' + (i + 1) + ' · 分摊 ' + cash(v.share) + ' · 利润 ' + cash(v.profit) + '</p>',
+        )
+        .join(''),
+    )
+  const roi = (v, fallback) =>
+    v == null
+      ? r.adBefore === null
+        ? '待补进价'
+        : fallback
+      : '<span title="' + fmt(v, 4) + '">' + brief(v) + '</span>'
+  $('equivalent').innerHTML =
+    x.adMode === 'fixed'
+      ? '等效实际 ROI<b>' + roi(r.actualROI, '—') + '</b>'
+      : '投流时每单广告费<b>' + cash(r.adBudget) + '</b>'
+  const pair = (name, value, sub = '', cls = '') =>
+    '<div class="' + cls + '">' + name + '<b>' + value + '</b><small>' + sub + '</small></div>'
+  html += card(
+    '投流与场景对比 <small>本单 ' +
+      r.qty +
+      ' 件 · ' +
+      (r.scene === 'ad' ? '广告投流出单' : '自然出单') +
+      '</small>',
+    '<div class="comparison">' +
+      pair(
+        '自然出单净利',
+        cash(r.naturalProfit),
+        percent(r.naturalMargin),
+        r.scene === 'natural' ? 'chosen' : '',
+      ) +
+      pair('广告投流出单净利', cash(r.adProfit), percent(r.adMargin), r.scene === 'ad' ? 'chosen' : '') +
+      pair('当前广告费', cash(r.adFee), '占比 ' + percent(r.adShare)) +
+      pair('保本 ROI', roi(r.roas, '不可投流')) +
+      pair('达目标利润最低 ROI', roi(r.targetROI, '当前价无法达标')) +
+      pair('投流前净利润', cash(r.adBefore)) +
+      '</div>',
+  )
+  html +=
+    '<details id="feeRows" ' +
+    (expanded ? 'open' : '') +
+    '><summary>逐项费用明细 · 销售额 ' +
+    cash(r.sales) +
+    '</summary><p>平台总扣费含基础佣金、固定费、SFP、活动及达人。其他经营支出另列。已减免 ' +
+    cash(r.saving) +
+    '。</p>' +
+    grid(fees) +
+    '</details>'
+  if (tab === 'single')
+    html += button('三平台与阶梯对比', 'compare', 'compare') + '<div id="comparison"></div>'
   $('detail').innerHTML = html
 }
 function update(changed = true) {
@@ -440,12 +592,15 @@ function update(changed = true) {
     if (!r.conflict?.length && changed) remember()
   } catch (e) {
     notice(e.message)
+    $('equivalent').textContent = '请检查输入'
     $('metrics').replaceChildren()
     $('detail').replaceChildren()
     $('save').disabled = true
   }
 }
 async function render() {
+  const expanded = $('advanced')?.open,
+    showFees = $('feeRows')?.open
   const nav = names
     .map((n, i) =>
       button(
@@ -457,7 +612,7 @@ async function render() {
     )
     .join('')
   $('root').innerHTML =
-    '<header><div class="brand"><strong>Brazil Smart Pricing</strong> <small>P05.4 · <span id="ready">' +
+    '<header><div class="brand"><strong>Brazil Smart Pricing</strong> <small>P05.5 · <span id="ready">' +
     ready +
     '</span></small></div>' +
     '<nav aria-label="选择平台">' +
@@ -467,8 +622,8 @@ async function render() {
     button('历史导出', 'tab:history', 'nav-history', tab === 'history' ? 'active' : '') +
     '</div></header>' +
     '<div class="tabs">' +
-    button('商品定价', 'tab:single', 'nav-single', tab === 'single' ? 'active' : '') +
-    button('整单利润', 'tab:order', 'nav-order', tab === 'order' ? 'active' : '') +
+    button('单品定价', 'tab:single', 'nav-single', tab === 'single' ? 'active' : '') +
+    button('多品合单', 'tab:order', 'nav-order', tab === 'order' ? 'active' : '') +
     (offline ? '' : button('独立新窗口打开 ↗', 'window', 'newWindow')) +
     '</div><div id="note" role="status"></div><div id="body"></div>'
   if (tab === 'compare') {
@@ -509,15 +664,22 @@ async function render() {
     return
   }
   $('body').innerHTML =
-    '<div id="metrics"></div><button id="jump" data-action="jump">跳至价格与成本 ↓</button><div class="layout"><div>' +
+    '<div class="layout"><div id="prices"><div id="metrics"></div>' +
+    (tab === 'single' ? single() : order()) +
+    '<div id="detail"></div>' +
+    button('保存测算快照', 'save', 'save', 'active') +
+    '</div><aside>' +
     scenario() +
     variables() +
-    '</div><div id="prices">' +
-    (tab === 'single' ? single() : order()) +
-    card('费用与测算', '<div id="detail"></div>') +
-    button('保存测算快照', 'save', 'save', 'active') +
-    '</div></div>'
+    '</aside></div>'
   update(false)
+  for (const el of document.querySelectorAll('input[data-k]')) {
+    const parts = el.dataset.k.split('.'),
+      key = parts.pop()
+    if (percentKeys.includes(key)) trimPercent(el, object(parts.join('.'))[key])
+  }
+  if (expanded && $('advanced')) $('advanced').open = true
+  if (showFees && $('feeRows')) $('feeRows').open = true
 }
 function object(path) {
   const parts = path.split('.').filter(Boolean)
@@ -554,7 +716,9 @@ async function change(el) {
     else o.sale = fmt(saleFor(num(o.original), num(o.discount, 4)))
     for (const f of ['sale', 'discount']) $(path.join('.') + '.' + f).value = o[f]
   }
-  if (el.tagName === 'SELECT') {
+  if (percentKeys.includes(k)) trimPercent(el, o[k])
+  if (k === 'sale' && path.length) trimPercent($(path.join('.') + '.discount'), o.discount)
+  if (el.tagName === 'SELECT' || el.type === 'radio') {
     await render()
     if (!$('save').disabled) await remember()
     return
@@ -568,8 +732,8 @@ async function compareAll() {
   const rows = await Promise.all(
     platforms.map(async (p, i) => {
       const other = draft(p, await state(p), base, line, day).x
-      const { original, sale, discount, cost, currency, kit, fx } = src
-      const r = price({ ...other, original, sale, discount, cost, currency, kit, fx, locks: {} })
+      const { original, sale, discount, cost, currency, kit, fx, qty } = src
+      const r = price({ ...other, original, sale, discount, cost, currency, kit, fx, qty, locks: {} })
       return (
         '<article><h3>' +
         names[i] +
@@ -631,7 +795,7 @@ async function action(command) {
             store = tx.objectStore('data'),
             req = store.get('records')
           req.onsuccess = () =>
-            store.put([{ input: v, result: r, version: 'P05.4' }, ...(req.result || [])], 'records')
+            store.put([{ input: v, result: r, version: 'P05.5' }, ...(req.result || [])], 'records')
           tx.oncomplete = () => ok()
           tx.onabort = () => no(tx.error)
         })
@@ -684,7 +848,7 @@ async function action(command) {
     tab = v.lines ? 'order' : 'single'
     if (v.lines) lines = v.lines
     delete v.lines
-    x = { ...base(), ...v }
+    x = { ...base(), ...migrate(v) }
   }
   if (cmd === 'csv' || cmd === 'xlsx') {
     download(records, cmd)
@@ -704,19 +868,7 @@ async function action(command) {
       x.locks[k] = value
     }
   }
-  if (cmd === 'jump') {
-    $('prices').scrollIntoView({ block: 'start' })
-    return
-  }
   if (cmd === 'freight') x.shipping = { drop: '4', collect: '6', label: '7' }[x.logistics]
-  if (cmd === 'quick')
-    [x.warehouse, x.drop, x.extra] = [
-      ['free', '0', '0'],
-      ['order', '3.00', '0'],
-      ['order', '3.30', '0'],
-      ['order', '3.50', '0'],
-      ['first', '3', '1'],
-    ][k]
   if (cmd === 'add') lines.push(line())
   if (cmd === 'remove') lines.splice(+k, 1)
   if (cmd === 'kit') {
@@ -785,7 +937,7 @@ await render()
 if (offline) {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker
-      .register('./sw.js')
+      .register('./sw.js', { updateViaCache: 'none' })
       .then(() => navigator.serviceWorker.ready)
       .then(() => {
         ready = '离线就绪'

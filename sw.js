@@ -1,5 +1,5 @@
 const prefix = 'bsp-' + self.registration.scope + '-',
-  name = prefix + '054-1'
+  name = prefix + '055-1'
 const files = [
   './',
   './index.html',
@@ -25,9 +25,16 @@ self.addEventListener('install', (e) =>
 self.addEventListener('activate', (e) =>
   e.waitUntil(
     (async () => {
+      const previous = (await caches.keys()).some((key) => key.startsWith(prefix) && key !== name)
       for (const key of await caches.keys())
         if (key.startsWith(prefix) && key !== name) await caches.delete(key)
       await self.clients.claim()
+      if (previous) {
+        const windows = await self.clients.matchAll({ type: 'window' })
+        void Promise.allSettled(
+          windows.filter((w) => w.url.startsWith(self.registration.scope)).map((w) => w.navigate(w.url)),
+        )
+      }
     })(),
   ),
 )

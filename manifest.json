@@ -1,6 +1,6 @@
 {
-  "name": "Brazil Smart Pricing 巴西定价",
-  "short_name": "巴西定价",
+  "name": "巴西平台计算器",
+  "short_name": "巴西平台计算器",
   "display": "standalone",
   "start_url": "./",
   "scope": "./",

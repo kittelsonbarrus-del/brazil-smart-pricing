@@ -354,7 +354,7 @@ header nav button {
     font-size: 12px;
   }
 }
-/* P05.5: desktop primary column and responsive input groups */
+/* P05.6: desktop primary column and responsive input groups */
 .layout {
   grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
   gap: 18px;
@@ -725,4 +725,14 @@ legend {
   .extras > .grid {
     grid-column: 1/-1;
   }
+}
+
+.brand { display:flex; align-items:center; gap:9px; }
+.brand img { border-radius: 9px; flex: none; }
+#variableSummary { font-size:14px; color:#276357; font-weight:500; margin:0 0 8px; }
+@media(max-width:520px) {
+  .brand { gap:7px; flex-wrap:wrap; margin:4px 0 8px; }
+  .brand img { width:30px; height:30px; border-radius:7px; }
+  .brand small { margin-left:auto; }
+  #variableSummary { font-size:12px; text-align:center; margin:5px 0 8px; }
 }

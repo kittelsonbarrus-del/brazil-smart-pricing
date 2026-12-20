@@ -1,5 +1,5 @@
 const prefix = 'bsp-' + self.registration.scope + '-',
-  name = prefix + '055-1'
+  name = prefix + '056-1'
 const files = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const files = [
   './icon192.png',
   './icon512.png',
   './web/engine/ui.mjs',
+  './web/engine/brand.png',
   './web/engine/workspaces.mjs',
   './web/engine/screen.css',
   './web/engine/pricing.mjs',

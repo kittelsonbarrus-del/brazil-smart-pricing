@@ -31,26 +31,16 @@ const base = () => ({
   sale: '80',
   currency: 'BRL',
   low: '2',
-  sfp: false,
   start: day,
   end: day,
   enabled: false,
   percent: '100',
   locks: {},
   inboundCurrency: 'BRL',
-  inbound: '0',
-  drop: '0',
-  extra: '0',
-  ads: '0',
   qty: '1',
   scene: 'natural',
   adMode: 'roi',
   roi: '',
-  adAffiliate: '0',
-  shipping: '0',
-  pack: '0',
-  storage: '0',
-  label: '0',
   fx: '',
   cap: '',
   used: '',
@@ -118,7 +108,7 @@ async function init(platform) {
   await persist
   const data = draft(platform, await state(platform), base, line, day)
   ;({ x, lines, plans } = data)
-  document.title = names[platforms.indexOf(platform)] + ' · Brazil Smart Pricing'
+  document.title = names[platforms.indexOf(platform)] + ' · 巴西平台计算器'
   document.body.dataset.platform = platform
   tab = 'single'
   pending = null
@@ -307,7 +297,7 @@ function toggle(key, title, values) {
 }
 function variables() {
   return card(
-    '运营变量 <small>常用默认值 · 均可按需修改或清零</small>',
+    '运营变量 <small>默认均为 0 · 按需自填或开启</small>',
     toggle('warehouse', '仓库代发', { free: '免扣 / 报价已含代发', first: '自填仓库代发费' }) +
       (x.warehouse === 'first'
         ? grid(
@@ -456,6 +446,9 @@ function order() {
   )
 }
 function summary(r) {
+  const indicators = [['tax', '税率'], ['withdrawal', '提现费率'], ['returns', '退货预提']]
+  $('variableSummary').textContent = indicators.map(([key, label]) => label + ' ' + (x[key] || '0') + '%').join('　·　')
+
   const expanded = $('feeRows')?.open
   const metrics = [
     ['预计净利润', cash(r.profit)],
@@ -612,7 +605,7 @@ async function render() {
     )
     .join('')
   $('root').innerHTML =
-    '<header><div class="brand"><strong>Brazil Smart Pricing</strong> <small>P05.5 · <span id="ready">' +
+    '<header><div class="brand"><img alt="" width="36" height="36" src="' + new URL('./brand.png', import.meta.url).href + '"><strong>巴西平台计算器</strong> <small>P05.6 · <span id="ready">' +
     ready +
     '</span></small></div>' +
     '<nav aria-label="选择平台">' +
@@ -664,7 +657,7 @@ async function render() {
     return
   }
   $('body').innerHTML =
-    '<div class="layout"><div id="prices"><div id="metrics"></div>' +
+    '<div class="layout"><div id="prices"><div id="variableSummary"></div><div id="metrics"></div>' +
     (tab === 'single' ? single() : order()) +
     '<div id="detail"></div>' +
     button('保存测算快照', 'save', 'save', 'active') +
@@ -795,7 +788,7 @@ async function action(command) {
             store = tx.objectStore('data'),
             req = store.get('records')
           req.onsuccess = () =>
-            store.put([{ input: v, result: r, version: 'P05.5' }, ...(req.result || [])], 'records')
+            store.put([{ input: v, result: r, version: 'P05.6' }, ...(req.result || [])], 'records')
           tx.oncomplete = () => ok()
           tx.onabort = () => no(tx.error)
         })

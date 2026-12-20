@@ -3,11 +3,21 @@ export const P = 1000000,
   platforms = ['tiktok_shop', 'shopee', 'mercado_livre']
 export const defaults = {
   platform: platforms[0],
-  tax: '1',
-  withdrawal: '0.4',
-  returns: '2',
+  tax: '0',
+  withdrawal: '0',
+  returns: '0',
   affiliate: '0',
   promo: '0',
+  adAffiliate: '0',
+  inbound: '0',
+  drop: '0',
+  extra: '0',
+  ads: '0',
+  pack: '0',
+  label: '0',
+  storage: '0',
+  shipping: '0',
+  sfp: false,
   warehouse: 'free',
   inboundMode: 'piece',
   relief: 'normal',
@@ -123,7 +133,7 @@ export function price(input, quick = false) {
     promo = sh ? rate('promo') : 0,
     withdraw = rate('withdrawal')
   const category = blank(x.category) ? (x.listing === 'premium' ? 170000 : 120000) : rate('category')
-  const legacy = !['scene', 'adMode', 'adAffiliate', 'roi'].some((k) => k in x)
+  const legacy = !['scene', 'adMode', 'adAffiliate', 'roi'].some((k) => k in input)
   const paid = (x.scene ?? (legacy && m('ads') ? 'ad' : 'natural')) === 'ad'
   const fixed = (x.adMode ?? (legacy ? 'fixed' : 'roi')) === 'fixed'
   const promoted = legacy ? affiliate : rate('adAffiliate'),
@@ -275,8 +285,10 @@ export const fields = {
 }
 export const digits = (k) => (['discount', 'margin', 'target'].includes(k) ? 4 : 2)
 export function solve(input, key, raw) {
-  const x = { ...defaults, ...input },
-    locks = x.locks || {},
+  // Presence of adAffiliate distinguishes modern input from old fixed-ad snapshots.
+  const x = { ...defaults, ...input }
+  if (!('adAffiliate' in input)) delete x.adAffiliate
+  const locks = x.locks || {},
     prev = price(x)
   if (key in locks) throw Error('字段已锁定')
   if (key === 'cost' && x.kit?.length) throw Error('请先切回单一采购')

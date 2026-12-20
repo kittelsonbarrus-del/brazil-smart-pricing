@@ -91,6 +91,25 @@ export function price(input, quick = false) {
     q = lines.map((l) => num(l.qty ?? 1, 0)),
     count = sum(q)
   if (!count || q.some((n) => !n || n > 10000) || lines.length > 200) throw Error('请检查件数和行数')
+  const prices = lines.map((l) =>
+    blank(l.sale) ? saleFor(num(l.original), num(l.discount, 4)) : num(l.sale),
+  )
+  if (prices.some((v) => v === 0)) {
+    return {
+      idle: true,
+      qty: count,
+      sale: 0,
+      original: m('original'),
+      discount: rate('discount'),
+      target: rate('target'),
+      cost: blank(x.cost) ? null : m('cost'),
+      profit: null,
+      fees: null,
+      total: null,
+      margin: null,
+      conflict: [],
+    }
+  }
   const costs = lines.map((l) => {
     const kit = l.kit?.length ? l.kit : [l]
     if (kit.some((p) => !num(p.units ?? 1, 0))) throw Error('组成数量必须为正整数')
@@ -195,9 +214,6 @@ export function price(input, quick = false) {
     out.adFee = adFee
     return out
   }
-  const prices = lines.map((l) =>
-    blank(l.sale) ? saleFor(num(l.original), num(l.discount, 4)) : num(l.sale),
-  )
   if (x.lines && lines.some((l, i) => !blank(l.original) && prices[i] > num(l.original)))
     throw Error('折后价不能超过原价')
   const natural = evaluate(prices, false),
@@ -290,6 +306,11 @@ export function solve(input, key, raw) {
   if (!('adAffiliate' in input)) delete x.adAffiliate
   const locks = x.locks || {},
     prev = price(x)
+  if (
+    prev.idle &&
+    !['cost', 'original', 'sale', 'discount', 'target', 'paid', 'sales', 'income'].includes(key)
+  )
+    return x
   if (key in locks) throw Error('字段已锁定')
   if (key === 'cost' && x.kit?.length) throw Error('请先切回单一采购')
   if (key === 'cost' && raw === '') {
@@ -307,6 +328,10 @@ export function solve(input, key, raw) {
       x.original = fmt(s)
     }
     x.sale = fmt(s)
+    if (!s && !('discount' in locks)) {
+      x.discount = '0'
+      return
+    }
     if (!('discount' in locks) || saleFor(num(x.original), locks.discount) !== s)
       x.discount = fmt(Math.max(0, discountFor(num(x.original), s)), 4)
   }
@@ -358,6 +383,7 @@ export function solve(input, key, raw) {
     setSale(candidates.sort((a, b) => Math.abs(a - prev.sale) - Math.abs(b - prev.sale))[0])
   }
   const r = price(x)
+  if (r.idle) return x
   if (r[key] !== goal && !r.conflict.length)
     throw Error('分位无精确解，相邻结果 ' + fmt(r[key], digits(key)))
   return x

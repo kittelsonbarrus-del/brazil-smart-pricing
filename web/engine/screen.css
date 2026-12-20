@@ -354,7 +354,7 @@ header nav button {
     font-size: 12px;
   }
 }
-/* P05.6: desktop primary column and responsive input groups */
+/* P05.7: desktop primary column and responsive input groups */
 .layout {
   grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
   gap: 18px;
@@ -736,3 +736,8 @@ legend {
   .brand small { margin-left:auto; }
   #variableSummary { font-size:12px; text-align:center; margin:5px 0 8px; }
 }
+
+.delivery {margin:8px 0;color:#326357;font-size:13px}
+.delivery .grid {grid-template-columns:1fr 1fr;gap:8px}
+.delivery label {font-size:13px}
+@media(max-width:520px){.tabs button{flex:1;padding:6px 3px}.delivery{font-size:12px}.delivery label{font-size:12px}}

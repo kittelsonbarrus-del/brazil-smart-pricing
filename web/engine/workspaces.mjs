@@ -14,6 +14,15 @@ export function draft(platform, saved, base, line, day) {
   if (!platforms.includes(platform)) throw Error('无效平台')
   const data = saved?.x?.platform === platform ? neutral(saved) : {}
   const x = { ...base(), ...(data.x ? migrate(data.x) : {}), platform }
+  if (
+    data.x &&
+    !data.x.draft057 &&
+    String(data.x.tax) === '1' &&
+    String(data.x.withdrawal) === '0.4' &&
+    String(data.x.returns) === '2'
+  )
+    x.tax = x.withdrawal = x.returns = '0'
+  x.draft057 = true
   if (x.lastDay !== day) {
     x.date = day
     x.lastDay = day
@@ -25,7 +34,8 @@ export function draft(platform, saved, base, line, day) {
   }
 }
 export function parameters(x) {
-  const { sku, cost, qty, currency, kit, original, discount, sale, locks, lastDay, ...params } = x
+  const { sku, cost, qty, currency, kit, original, discount, sale, locks, lastDay, draft057, ...params } =
+    x
   return structuredClone(params)
 }
 export function applyPlan(x, plan) {
@@ -42,9 +52,17 @@ export function migrate(v) {
     x.adAffiliate = x.affiliate || '0'
     x.roi = ''
   }
+  if (x.warehouse === 'free') x.drop = x.extra = '0'
   if (['piece', 'order'].includes(x.warehouse)) {
     x.extra = x.warehouse === 'piece' ? x.drop : '0'
     x.warehouse = 'first'
   }
   return x
+}
+
+export function blankLine() {
+  return { qty: '1', original: '0', discount: '0', sale: '0', sku: '', cost: '', currency: 'BRL' }
+}
+export function resetDraft(platform, base, day, plans) {
+  return { ...draft(platform, null, base, blankLine, day), plans }
 }

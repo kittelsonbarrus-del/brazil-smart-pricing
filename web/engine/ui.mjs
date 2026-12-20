@@ -28,7 +28,8 @@ const base = () => ({
   date: day,
   sku: '',
   cost: '',
-  sale: '80',
+  ...blankLine(),
+  target: '0',
   currency: 'BRL',
   low: '2',
   start: day,
@@ -40,7 +41,7 @@ const base = () => ({
   qty: '1',
   scene: 'natural',
   adMode: 'roi',
-  roi: '',
+  roi: '0',
   fx: '',
   cap: '',
   used: '',
@@ -48,15 +49,7 @@ const base = () => ({
   categoryMode: 'default',
   lowMode: 'old',
 })
-const line = () => ({
-  qty: '1',
-  sale: '80',
-  original: '100',
-  discount: '20',
-  sku: '',
-  cost: '',
-  currency: 'BRL',
-})
+const line = blankLine
 const api = async (path, data) => {
   const r = await fetch(
     '/api/' + path,
@@ -85,7 +78,7 @@ async function local(key, value) {
     tx.onabort = () => no(tx.error)
   })
 }
-import { draft, parameters, applyPlan, neutral, migrate } from './workspaces.mjs'
+import { blankLine, resetDraft, draft, parameters, applyPlan, neutral, migrate } from './workspaces.mjs'
 let x,
   lines,
   plans,
@@ -106,8 +99,10 @@ function remember() {
 }
 async function init(platform) {
   await persist
-  const data = draft(platform, await state(platform), base, line, day)
+  const saved = await state(platform)
+  const data = draft(platform, saved, base, line, day)
   ;({ x, lines, plans } = data)
+  if (saved?.x?.platform === platform && !saved.x.draft057) await remember()
   document.title = names[platforms.indexOf(platform)] + ' · 巴西平台计算器'
   document.body.dataset.platform = platform
   tab = 'single'
@@ -298,13 +293,7 @@ function toggle(key, title, values) {
 function variables() {
   return card(
     '运营变量 <small>默认均为 0 · 按需自填或开启</small>',
-    toggle('warehouse', '仓库代发', { free: '免扣 / 报价已含代发', first: '自填仓库代发费' }) +
-      (x.warehouse === 'first'
-        ? grid(
-            input('drop', '一件代发多少钱 · 首件 R$/单') + input('extra', '每加一件多少钱 · 续件 R$/件'),
-          ) + '<p>续件填 0，每单只收首件费。</p>'
-        : '') +
-      toggle('scene', '当前核算场景', { natural: '自然出单', ad: '广告投流出单' }) +
+    toggle('scene', '当前核算场景', { natural: '自然出单', ad: '广告投流出单' }) +
       grid(
         input('affiliate', '普通达人佣金 %<small>自然流量出单给达人的比例</small>') +
           input('adAffiliate', '广告达人佣金 %<small>投流广告出单给达人的比例</small>'),
@@ -391,6 +380,13 @@ function field(k) {
     '</div>'
   )
 }
+function delivery() {
+  return (
+    '<div class="delivery"><b>仓库代发费</b> · 续件填 0 只收首件费' +
+    grid(input('drop', '一件代发 · 首件 R$/单') + input('extra', '每加一件 · 续件 R$/件')) +
+    '</div>'
+  )
+}
 function single() {
   const qty = '<div class="field">' + input('qty', '单单件数') + '<small>同款商品一单买几件</small></div>'
   return card(
@@ -403,6 +399,7 @@ function single() {
       field('sale') +
       field('target') +
       '</div>' +
+      delivery() +
       '<div class="extras">' +
       purchase(x, '') +
       input('sku', 'SKU', x, '', 'text') +
@@ -422,6 +419,7 @@ function order() {
       input('target', '目标利润率 %') +
         select('allocation', '共同费用分摊', { sales: '按销售额', quantity: '按数量' }),
     ) +
+      delivery() +
       lines
         .map((l, i) => {
           const p = 'lines.' + i + '.'
@@ -446,8 +444,14 @@ function order() {
   )
 }
 function summary(r) {
-  const indicators = [['tax', '税率'], ['withdrawal', '提现费率'], ['returns', '退货预提']]
-  $('variableSummary').textContent = indicators.map(([key, label]) => label + ' ' + (x[key] || '0') + '%').join('　·　')
+  const indicators = [
+    ['tax', '税率'],
+    ['withdrawal', '提现费率'],
+    ['returns', '退货预提'],
+  ]
+  $('variableSummary').textContent = indicators
+    .map(([key, label]) => label + ' ' + (x[key] || '0') + '%')
+    .join('　·　')
 
   const expanded = $('feeRows')?.open
   const metrics = [
@@ -459,6 +463,21 @@ function summary(r) {
   $('metrics').innerHTML = metrics
     .map(([k, v]) => '<div>' + k + '<strong>' + v + '</strong></div>')
     .join('')
+  if (r.idle) {
+    $('detail').replaceChildren()
+    $('equivalent').textContent = '待输入售价'
+    if (tab === 'single') {
+      for (const k in fields) {
+        const el = $('v-' + k)
+        if (el !== document.activeElement)
+          el.value = core.includes(k) ? (digits(k) === 4 ? brief(r[k]) : (x[k] ?? '')) : ''
+        el.title = digits(k) === 4 && r[k] != null ? fmt(r[k], 4) + '%' : ''
+      }
+      $('conflict').replaceChildren()
+      $('precision').textContent = '输入售价后可反算'
+    }
+    return
+  }
   const labels = {
     commission: '基础佣金',
     fixed: '固定费',
@@ -578,9 +597,15 @@ function update(changed = true) {
   try {
     const r = price(current())
     summary(r)
-    $('save').disabled = !!r.conflict?.length
+    $('save').disabled = !!r.idle || !!r.conflict?.length
     notice(
-      r.conflict?.length ? '锁定值冲突，请按建议解锁' : r.cost === null ? '进价未齐，利润保持空值。' : '',
+      r.idle
+        ? ''
+        : r.conflict?.length
+          ? '锁定值冲突，请按建议解锁'
+          : r.cost === null
+            ? '进价未齐，利润保持空值。'
+            : '',
     )
     if (!r.conflict?.length && changed) remember()
   } catch (e) {
@@ -605,7 +630,9 @@ async function render() {
     )
     .join('')
   $('root').innerHTML =
-    '<header><div class="brand"><img alt="" width="36" height="36" src="' + new URL('./brand.png', import.meta.url).href + '"><strong>巴西平台计算器</strong> <small>P05.6 · <span id="ready">' +
+    '<header><div class="brand"><img alt="" width="36" height="36" src="' +
+    new URL('./brand.png', import.meta.url).href +
+    '"><strong>巴西平台计算器</strong> <small>P05.7 · <span id="ready">' +
     ready +
     '</span></small></div>' +
     '<nav aria-label="选择平台">' +
@@ -617,6 +644,7 @@ async function render() {
     '<div class="tabs">' +
     button('单品定价', 'tab:single', 'nav-single', tab === 'single' ? 'active' : '') +
     button('多品合单', 'tab:order', 'nav-order', tab === 'order' ? 'active' : '') +
+    (['single', 'order'].includes(tab) ? button('一键归零', 'zero', 'zero') : '') +
     (offline ? '' : button('独立新窗口打开 ↗', 'window', 'newWindow')) +
     '</div><div id="note" role="status"></div><div id="body"></div>'
   if (tab === 'compare') {
@@ -698,6 +726,7 @@ async function change(el) {
     k = path.pop(),
     o = object(path.join('.'))
   o[k] = ['enabled', 'sfp'].includes(k) ? v === 'true' : v
+  if (['extra', 'drop'].includes(k)) x.warehouse = 'first'
   if (k === 'date' && !v) {
     x.date = day
     el.value = day
@@ -705,15 +734,17 @@ async function change(el) {
   if (k === 'listing') x.category = v === 'classic' ? '12' : '17'
   if (k === 'lowMode' && v === 'old') x.low = '2'
   if (path.length && ['sale', 'discount', 'original'].includes(k)) {
-    if (k === 'sale') o.discount = fmt(discountFor(num(o.original), num(v)), 4)
-    else o.sale = fmt(saleFor(num(o.original), num(o.discount, 4)))
-    for (const f of ['sale', 'discount']) $(path.join('.') + '.' + f).value = o[f]
+    if (k === 'sale') {
+      if (num(v) > num(o.original)) o.original = v
+      o.discount = num(v) ? fmt(discountFor(num(o.original), num(v)), 4) : '0'
+    } else o.sale = fmt(saleFor(num(o.original), num(o.discount, 4)))
+    for (const f of ['original', 'sale', 'discount']) $(path.join('.') + '.' + f).value = o[f]
   }
   if (percentKeys.includes(k)) trimPercent(el, o[k])
   if (k === 'sale' && path.length) trimPercent($(path.join('.') + '.discount'), o.discount)
   if (el.tagName === 'SELECT' || el.type === 'radio') {
     await render()
-    if (!$('save').disabled) await remember()
+    if (!$('save').disabled || price(current()).idle) await remember()
     return
   }
   update()
@@ -746,6 +777,14 @@ async function compareAll() {
 }
 async function action(command) {
   const [cmd, k, j] = command.split(':')
+  if (cmd === 'zero') {
+    ;({ x, lines, plans } = resetDraft(x.platform, base, day, plans))
+    pending = null
+    await remember()
+    await render()
+    scrollTo(0, 0)
+    return
+  }
   if (cmd === 'window') {
     const url = new URL(location.href)
     url.search = '?platform=' + x.platform
@@ -788,7 +827,7 @@ async function action(command) {
             store = tx.objectStore('data'),
             req = store.get('records')
           req.onsuccess = () =>
-            store.put([{ input: v, result: r, version: 'P05.6' }, ...(req.result || [])], 'records')
+            store.put([{ input: v, result: r, version: 'P05.7' }, ...(req.result || [])], 'records')
           tx.oncomplete = () => ok()
           tx.onabort = () => no(tx.error)
         })
@@ -815,7 +854,7 @@ async function action(command) {
   if (['store', 'restore', 'delete'].includes(cmd)) {
     const index = Number($('planIndex').value)
     if (cmd === 'store') {
-      if ($('save').disabled) throw Error('请先修正当前输入')
+      if ($('save').disabled && !price(current()).idle) throw Error('请先修正当前输入')
       const name = $('planName').value.trim()
       if (!name) throw Error('请输入方案名称')
       if (plans.some((p) => p.name === name)) throw Error('该名称已存在，请另取名称')
@@ -841,7 +880,7 @@ async function action(command) {
     tab = v.lines ? 'order' : 'single'
     if (v.lines) lines = v.lines
     delete v.lines
-    x = { ...base(), ...migrate(v) }
+    x = { ...base(), ...migrate(v), draft057: true }
   }
   if (cmd === 'csv' || cmd === 'xlsx') {
     download(records, cmd)
@@ -892,16 +931,27 @@ async function action(command) {
     return
   }
   await render()
-  if ($('save') && !$('save').disabled) await remember()
+  if ($('save') && (!$('save').disabled || price(current()).idle)) await remember()
 }
 $('root').addEventListener('input', (e) => {
   const el = e.target
+  if (el.dataset.field && core.includes(el.dataset.field) && !el.readOnly) {
+    try {
+      const preview = price(solve(x, el.dataset.field, el.value.trim()))
+      summary(preview)
+      notice('')
+    } catch {
+      /* Validate completed input on change. */
+    }
+    return
+  }
   if (
     el.tagName === 'INPUT' &&
     el.inputMode === 'decimal' &&
     el.dataset.k &&
     !el.dataset.k.includes('.')
   ) {
+    if (['extra', 'drop'].includes(el.dataset.k)) x.warehouse = 'first'
     x[el.dataset.k] = el.value.trim()
     try {
       summary(price(current()))

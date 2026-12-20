@@ -1,11 +1,12 @@
 // Integer cents, 1/10000 percentage points. Products and quotients use BigInt.
 export const P = 1000000,
   platforms = ['tiktok_shop', 'shopee', 'mercado_livre']
-export const defaults = {
+// Sparse requests from earlier clients retain omitted-price behavior.
+const calculationInput = {
   platform: platforms[0],
-  tax: '0',
-  withdrawal: '0',
-  returns: '0',
+  tax: '1.4',
+  withdrawal: '0.4',
+  returns: '2',
   affiliate: '0',
   promo: '0',
   adAffiliate: '0',
@@ -29,6 +30,16 @@ export const defaults = {
   target: '20',
   original: '100',
   discount: '20',
+}
+export const defaults = {
+  ...calculationInput,
+  original: '0',
+  discount: '0',
+  sale: '0',
+  target: '0',
+  qty: '1',
+  cost: '',
+  roi: '',
 }
 const blank = (v) => v == null || v === ''
 function safe(n) {
@@ -80,7 +91,7 @@ export function mlTerms(x) {
 }
 export const chargesLowFee = (mode) => ['flex', 'me1'].includes(mode)
 export function price(input, quick = false) {
-  const x = { ...defaults, ...input },
+  const x = { ...calculationInput, ...input },
     tk = x.platform === platforms[0],
     sh = x.platform === platforms[1]
   const m = (k) => num(x[k]),
@@ -318,7 +329,7 @@ export const fields = {
 export const digits = (k) => (['discount', 'margin', 'target'].includes(k) ? 4 : 2)
 export function solve(input, key, raw) {
   // Presence of adAffiliate distinguishes modern input from old fixed-ad snapshots.
-  const x = { ...defaults, ...input }
+  const x = { ...calculationInput, ...input }
   if (!('adAffiliate' in input)) delete x.adAffiliate
   const locks = x.locks || {},
     prev = price(x)

@@ -41,7 +41,6 @@ const base = () => ({
   qty: '1',
   scene: 'natural',
   adMode: 'roi',
-  roi: '0',
   fx: '',
   cap: '',
   used: '',
@@ -101,7 +100,7 @@ async function init(platform) {
   const saved = await state(platform)
   const data = draft(platform, saved, base, line, day)
   ;({ x, lines, plans } = data)
-  if (saved?.x?.platform === platform && !saved.x.draft058) await remember()
+  if (saved?.x?.platform === platform && !saved.x.draft059) await remember()
   document.title = names[platforms.indexOf(platform)] + ' · 巴西平台计算器'
   document.body.dataset.platform = platform
   tab = 'single'
@@ -286,7 +285,7 @@ function toggle(key, title, values) {
 }
 function variables() {
   return card(
-    '运营变量 <small>默认均为 0 · 按需自填或开启</small>',
+    '运营变量 <small>默认税 1.4% / 提现 0.4% / 退货 2%，其余为 0 · 均可按需修改</small>',
     toggle('scene', '当前核算场景', { natural: '自然出单', ad: '广告投流出单' }) +
       grid(
         input('affiliate', '普通达人佣金 %<small>自然流量出单给达人的比例</small>') +
@@ -445,7 +444,7 @@ function summary(r) {
   ]
   $('variableSummary').textContent = indicators
     .map(([key, label]) => label + ' ' + (x[key] || '0') + '%')
-    .join('　·　')
+    .join(' · ')
 
   if ($('ruleResult')) {
     const ml = x.platform === platforms[2]
@@ -651,7 +650,7 @@ async function render() {
   $('root').innerHTML =
     '<header><div class="brand"><img alt="" width="36" height="36" src="' +
     new URL('./brand.png', import.meta.url).href +
-    '"><strong>巴西平台计算器</strong> <small>P05.8 · <span id="ready">' +
+    '"><strong>巴西平台计算器</strong> <small>P05.9 · <span id="ready">' +
     ready +
     '</span></small></div>' +
     '<nav aria-label="选择平台">' +
@@ -663,7 +662,7 @@ async function render() {
     '<div class="tabs">' +
     button('单品定价', 'tab:single', 'nav-single', tab === 'single' ? 'active' : '') +
     button('多品合单', 'tab:order', 'nav-order', tab === 'order' ? 'active' : '') +
-    (['single', 'order'].includes(tab) ? button('一键归零', 'zero', 'zero') : '') +
+    (['single', 'order'].includes(tab) ? button('重置默认', 'zero', 'zero') : '') +
     (offline ? '' : button('独立新窗口打开 ↗', 'window', 'newWindow')) +
     '</div><div id="note" role="status"></div><div id="body"></div>'
   if (tab === 'compare') {
@@ -845,7 +844,7 @@ async function action(command) {
             store = tx.objectStore('data'),
             req = store.get('records')
           req.onsuccess = () =>
-            store.put([{ input: v, result: r, version: 'P05.8' }, ...(req.result || [])], 'records')
+            store.put([{ input: v, result: r, version: 'P05.9' }, ...(req.result || [])], 'records')
           tx.oncomplete = () => ok()
           tx.onabort = () => no(tx.error)
         })
@@ -898,7 +897,7 @@ async function action(command) {
     tab = v.lines ? 'order' : 'single'
     if (v.lines) lines = v.lines
     delete v.lines
-    x = { ...base(), ...migrate(v), draft057: true, draft058: true }
+    x = { ...base(), ...migrate(v), draft057: true, draft058: true, draft059: true }
   }
   if (cmd === 'csv' || cmd === 'xlsx') {
     download(records, cmd)

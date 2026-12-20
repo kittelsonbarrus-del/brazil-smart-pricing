@@ -1,4 +1,4 @@
-import { platforms, num, mlTerms } from './pricing.mjs'
+import { platforms, num, mlTerms, defaults } from './pricing.mjs'
 
 export function neutral(value) {
   if (Array.isArray(value)) return value.map(neutral)
@@ -14,14 +14,12 @@ export function draft(platform, saved, base, line, day) {
   if (!platforms.includes(platform)) throw Error('无效平台')
   const data = saved?.x?.platform === platform ? neutral(saved) : {}
   const x = { ...base(), ...(data.x ? migrate(data.x) : {}), platform }
-  if (
-    data.x &&
-    !data.x.draft057 &&
-    String(data.x.tax) === '1' &&
-    String(data.x.withdrawal) === '0.4' &&
-    String(data.x.returns) === '2'
-  )
-    x.tax = x.withdrawal = x.returns = '0'
+  // Migrate the working copy only. Explicit zeros on marked drafts are intentional.
+  const rates = ['tax', 'withdrawal', 'returns']
+  if (data.x && !data.x.draft059 && rates.every((k) => String(data.x[k]) === '0')) {
+    for (const k of rates) x[k] = defaults[k]
+  }
+  x.draft059 = true
   x.draft057 = true
   x.draft058 = true
   if (x.lastDay !== day) {
@@ -48,13 +46,14 @@ export function parameters(x) {
     lastDay,
     draft057,
     draft058,
+    draft059,
     ...params
   } = x
   return structuredClone(params)
 }
 export function applyPlan(x, plan) {
   if (plan.params.platform !== x.platform) throw Error('请在对应平台载入方案')
-  return { ...x, ...migrate(plan.params) }
+  return { ...x, ...migrate(plan.params), draft059: true }
 }
 
 // Translate old flat / per-unit modes without changing archived snapshots.

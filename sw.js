@@ -1,5 +1,5 @@
 const prefix = 'bsp-' + self.registration.scope + '-',
-  name = prefix + '058-1'
+  name = prefix + '059-1'
 const files = [
   './',
   './index.html',

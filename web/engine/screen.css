@@ -354,7 +354,7 @@ header nav button {
     font-size: 12px;
   }
 }
-/* P05.8: desktop primary column and responsive input groups */
+/* P05.9: desktop primary column and responsive input groups */
 .layout {
   grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
   gap: 18px;

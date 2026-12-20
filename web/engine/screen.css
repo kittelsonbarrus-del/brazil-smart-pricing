@@ -354,7 +354,7 @@ header nav button {
     font-size: 12px;
   }
 }
-/* P05.7: desktop primary column and responsive input groups */
+/* P05.8: desktop primary column and responsive input groups */
 .layout {
   grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
   gap: 18px;
@@ -741,3 +741,8 @@ legend {
 .delivery .grid {grid-template-columns:1fr 1fr;gap:8px}
 .delivery label {font-size:13px}
 @media(max-width:520px){.tabs button{flex:1;padding:6px 3px}.delivery{font-size:12px}.delivery label{font-size:12px}}
+
+#ruleResult:not(:empty) { white-space:pre-line; margin-top:12px; background:#e4f4ee; color:#0b5948; padding:10px; font-size:14px; font-weight:600; border-radius:9px; line-height:1.65 }
+#logistics {font-size:14px}
+aside label:has(#logistics) {grid-column:1/-1}
+@media(max-width:520px){#logistics{font-size:16px}}

@@ -1,5 +1,6 @@
 import {
   defaults,
+  chargesLowFee,
   price,
   fields,
   digits,
@@ -31,7 +32,6 @@ const base = () => ({
   ...blankLine(),
   target: '0',
   currency: 'BRL',
-  low: '2',
   start: day,
   end: day,
   enabled: false,
@@ -47,7 +47,6 @@ const base = () => ({
   used: '',
   category: '12',
   categoryMode: 'default',
-  lowMode: 'old',
 })
 const line = blankLine
 const api = async (path, data) => {
@@ -102,7 +101,7 @@ async function init(platform) {
   const saved = await state(platform)
   const data = draft(platform, saved, base, line, day)
   ;({ x, lines, plans } = data)
-  if (saved?.x?.platform === platform && !saved.x.draft057) await remember()
+  if (saved?.x?.platform === platform && !saved.x.draft058) await remember()
   document.title = names[platforms.indexOf(platform)] + ' · 巴西平台计算器'
   document.body.dataset.platform = platform
   tab = 'single'
@@ -220,33 +219,28 @@ function scenario() {
       }) + input('promo', '活动加收 %（已含基础免运）')
   } else {
     spec =
-      select('listing', '刊登类型', { classic: 'Clássico · 12%', premium: 'Premium · 17%' }) +
-      input('category', x.listing === 'classic' ? '类目 %（常用 10–14）' : '类目 %（常用 15–19）') +
-      select('logistics', '非 Full 物流', {
-        drop: 'Drop-off (Agência)',
-        collect: 'Coleta',
-        label: '第三方平台标签',
-        manual: '手填净运费',
+      select('listing', '刊登类型', { classic: 'Clássico · 参考 12%', premium: 'Premium · 参考 17%' }) +
+      input('category', '实际类目佣金 %') +
+      select('logistics', '物流模式', {
+        drop: 'Drop-off (Agência) · <R$79 免固定费',
+        collect: 'Coleta (Cross-docking) · <R$79 免固定费',
+        places: 'Places (Agência Places) · <R$79 免固定费',
+        full: 'Full (Fulfillment) · <R$79 免固定费',
+        flex: 'Flex (Self-service) · <R$79 收固定费',
+        me1: 'ME1 / 自定义运费 · <R$79 收固定费',
       }) +
-      (x.logistics === 'manual'
-        ? ''
-        : button(
-            '填入参考运费 R$' + { drop: '4', collect: '6', label: '7' }[x.logistics],
-            'freight',
-            'freight',
-          )) +
-      select('lowMode', '低于 R$79 固定费', { old: '参考 R$2 · 待校准', manual: '手填实报金额' }) +
-      (x.lowMode === 'manual' ? input('low', '实报 R$/件') : '')
+      (chargesLowFee(x.logistics) ? input('low', '&lt;R$79 固定费 R$/件') : '')
   }
   const note = [
     '2026 · 参考预设，待实单校准。低于 50 收 10% + 4，其余 6% + 6。',
-    '2026 公开参考档，待实单校准。低于 80 收 20% + 4.50，其余 14%，固定费按 80 / 100 / 200 起分别 16 / 20 / 26。',
-    '2026 公开参考档，待类目/实单校准。满 79 固定费为 0。各模式净运费按下方实填。',
+    '已按 2026-10 官方政策校准（含交易费与基础免运、无封顶；CNPJ &lt; R$9 固定费为售价一半；CPF &lt; R$12 为递减规则请以实际后台为准）。低于 80 收 20% + 4.50（CNPJ 低价除外），其余 14%，固定费按 80 / 100 / 200 起分别 16 / 20 / 26。',
+    '2026-03-02 官方新规：仅 Flex 与 ME1/自定义运费在 &lt;R$79 收固定费，≥R$79 全免；固定费、类目佣金及卖家包邮运费请以实际后台为准。',
   ][platforms.indexOf(x.platform)]
   const options = Object.fromEntries(plans.map((plan, i) => [i, plan.name]))
   return card(
     names[platforms.indexOf(x.platform)] + ' · 计费规则',
     grid(input('date', '巴西业务日', x, '', 'date') + spec) +
+      (x.platform === platforms[0] ? '' : '<div id="ruleResult" aria-live="polite"></div>') +
       '<p>' +
       note +
       '</p>' +
@@ -453,6 +447,31 @@ function summary(r) {
     .map(([key, label]) => label + ' ' + (x[key] || '0') + '%')
     .join('　·　')
 
+  if ($('ruleResult')) {
+    const ml = x.platform === platforms[2]
+    const lowPrice = tab === 'single' ? r.sale < 7900 : lines.some((l) => num(l.sale) < 7900)
+    let hint = ''
+    if (ml) {
+      if (!r.idle && !lowPrice) hint = '售价 ≥ R$79，全部物流固定费 R$0'
+      else if (!chargesLowFee(x.logistics)) hint = '当前物流模式 <R$79 免收固定费 R$0'
+      else
+        hint = num(x.low) ? '低价固定费按手填金额逐件收取' : '请按后台填写低价固定费，默认 0 不代表免收'
+    } else if (
+      x.seller !== 'cnpj' &&
+      !r.idle &&
+      (tab === 'single' ? r.sale < 1200 : lines.some((l) => num(l.sale) < 1200))
+    ) {
+      hint = 'CPF 低价递减金额待核，以下按常规费档估算'
+    }
+    const amounts = r.idle
+      ? ''
+      : (tab === 'single' ? '售价 ' + cash(r.sale) + ' · ' : '合单合计 · ') +
+        '佣金 ' +
+        cash(r.commission) +
+        ' · 固定费 ' +
+        cash(r.fixed)
+    $('ruleResult').textContent = [hint, amounts].filter(Boolean).join('\n')
+  }
   const expanded = $('feeRows')?.open
   const metrics = [
     ['预计净利润', cash(r.profit)],
@@ -632,7 +651,7 @@ async function render() {
   $('root').innerHTML =
     '<header><div class="brand"><img alt="" width="36" height="36" src="' +
     new URL('./brand.png', import.meta.url).href +
-    '"><strong>巴西平台计算器</strong> <small>P05.7 · <span id="ready">' +
+    '"><strong>巴西平台计算器</strong> <small>P05.8 · <span id="ready">' +
     ready +
     '</span></small></div>' +
     '<nav aria-label="选择平台">' +
@@ -732,7 +751,6 @@ async function change(el) {
     el.value = day
   }
   if (k === 'listing') x.category = v === 'classic' ? '12' : '17'
-  if (k === 'lowMode' && v === 'old') x.low = '2'
   if (path.length && ['sale', 'discount', 'original'].includes(k)) {
     if (k === 'sale') {
       if (num(v) > num(o.original)) o.original = v
@@ -827,7 +845,7 @@ async function action(command) {
             store = tx.objectStore('data'),
             req = store.get('records')
           req.onsuccess = () =>
-            store.put([{ input: v, result: r, version: 'P05.7' }, ...(req.result || [])], 'records')
+            store.put([{ input: v, result: r, version: 'P05.8' }, ...(req.result || [])], 'records')
           tx.oncomplete = () => ok()
           tx.onabort = () => no(tx.error)
         })
@@ -880,7 +898,7 @@ async function action(command) {
     tab = v.lines ? 'order' : 'single'
     if (v.lines) lines = v.lines
     delete v.lines
-    x = { ...base(), ...migrate(v), draft057: true }
+    x = { ...base(), ...migrate(v), draft057: true, draft058: true }
   }
   if (cmd === 'csv' || cmd === 'xlsx') {
     download(records, cmd)
@@ -900,7 +918,6 @@ async function action(command) {
       x.locks[k] = value
     }
   }
-  if (cmd === 'freight') x.shipping = { drop: '4', collect: '6', label: '7' }[x.logistics]
   if (cmd === 'add') lines.push(line())
   if (cmd === 'remove') lines.splice(+k, 1)
   if (cmd === 'kit') {

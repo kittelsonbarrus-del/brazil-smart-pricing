@@ -24,6 +24,7 @@ export const defaults = {
   seller: 'cnpj',
   listing: 'classic',
   logistics: 'drop',
+  low: '0',
   allocation: 'sales',
   target: '20',
   original: '100',
@@ -71,6 +72,13 @@ function split(total, w) {
   for (const i of priority.slice(0, total - sum(parts))) parts[i]++
   return parts
 }
+export function mlTerms(x) {
+  const legacy = ['label', 'manual'].includes(x.logistics)
+  const logistics = legacy ? 'me1' : x.logistics
+  const simulated = x.lowMode === 'old' || (legacy && !x.lowMode && String(x.low) === '2')
+  return { logistics, low: simulated || blank(x.low) ? '0' : x.low }
+}
+export const chargesLowFee = (mode) => ['flex', 'me1'].includes(mode)
 export function price(input, quick = false) {
   const x = { ...defaults, ...input },
     tk = x.platform === platforms[0],
@@ -151,6 +159,7 @@ export function price(input, quick = false) {
     affiliate = rate('affiliate'),
     promo = sh ? rate('promo') : 0,
     withdraw = rate('withdrawal')
+  const ml = mlTerms(x)
   const category = blank(x.category) ? (x.listing === 'premium' ? 170000 : 120000) : rate('category')
   const legacy = !['scene', 'adMode', 'adAffiliate', 'roi'].some((k) => k in input)
   const paid = (x.scene ?? (legacy && m('ads') ? 'ad' : 'natural')) === 'ad'
@@ -167,10 +176,17 @@ export function price(input, quick = false) {
         : sh
           ? [
               s < 8000 ? 200000 : 140000,
-              (s < 8000 ? 450 : s < 10000 ? 1600 : s < 20000 ? 2000 : 2600) +
-                (x.seller === 'cpfHigh' ? 300 : 0),
+              (x.seller === 'cnpj' && s < 900
+                ? mul(s, 1, 2)
+                : s < 8000
+                  ? 450
+                  : s < 10000
+                    ? 1600
+                    : s < 20000
+                      ? 2000
+                      : 2600) + (x.seller === 'cpfHigh' ? 300 : 0),
             ]
-          : [category, s < 7900 ? num(x.low ?? 2) : 0]
+          : [category, s < 7900 && chargesLowFee(ml.logistics) ? num(ml.low) : 0]
       const pct = (t) => mul(s, t, P) * q[i]
       return {
         sales: s * q[i],
@@ -282,7 +298,7 @@ export function price(input, quick = false) {
   return out
 }
 export const edges = (p) =>
-  p === platforms[0] ? [5000] : p === platforms[1] ? [8000, 10000, 20000] : [7900]
+  p === platforms[0] ? [5000] : p === platforms[1] ? [900, 8000, 10000, 20000] : [7900]
 export const fields = {
   cost: '商品进价',
   original: '商品原价',

@@ -1,4 +1,4 @@
-import { platforms, num } from './pricing.mjs'
+import { platforms, num, mlTerms } from './pricing.mjs'
 
 export function neutral(value) {
   if (Array.isArray(value)) return value.map(neutral)
@@ -23,6 +23,7 @@ export function draft(platform, saved, base, line, day) {
   )
     x.tax = x.withdrawal = x.returns = '0'
   x.draft057 = true
+  x.draft058 = true
   if (x.lastDay !== day) {
     x.date = day
     x.lastDay = day
@@ -34,8 +35,21 @@ export function draft(platform, saved, base, line, day) {
   }
 }
 export function parameters(x) {
-  const { sku, cost, qty, currency, kit, original, discount, sale, locks, lastDay, draft057, ...params } =
-    x
+  const {
+    sku,
+    cost,
+    qty,
+    currency,
+    kit,
+    original,
+    discount,
+    sale,
+    locks,
+    lastDay,
+    draft057,
+    draft058,
+    ...params
+  } = x
   return structuredClone(params)
 }
 export function applyPlan(x, plan) {
@@ -46,6 +60,11 @@ export function applyPlan(x, plan) {
 // Translate old flat / per-unit modes without changing archived snapshots.
 export function migrate(v) {
   const x = structuredClone(v)
+  if (x.logistics || 'lowMode' in x || 'low' in x) {
+    Object.assign(x, mlTerms(x))
+    if (!x.logistics) delete x.logistics
+    delete x.lowMode
+  }
   if (!x.scene) {
     x.scene = num(x.ads) > 0 ? 'ad' : 'natural'
     x.adMode = x.scene === 'ad' ? 'fixed' : 'roi'
